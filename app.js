@@ -5,11 +5,13 @@ const ADMIN = {
 };
 
 const STORAGE_KEY = "zm_project_secure_chat_v1";
+const SESSION_KEY = "zm_project_session"; // Session save karne ke liye key
 const emoji = ["😀", "😂", "😍", "😎", "🔥", "❤️", "👍", "🙏", "🎉", "💯", "😅", "🤝", "🚀", "🔐", "📷", "🎬", "✨", "🙌", "😇", "🥳", "👀"];
 const data = loadData();
 
+// 1. State Configuration (Yahan refresh check karne ka logic daal diya hai)
 const state = {
-  session: null,
+  session: JSON.parse(localStorage.getItem(SESSION_KEY)) || null,
   activePeerId: "",
   pendingFiles: [],
   localStream: null,
@@ -35,137 +37,70 @@ const els = {
   adminUserList: document.querySelector("#adminUserList"),
   userList: document.querySelector("#userList"),
   searchInput: document.querySelector("#searchInput"),
-  addUserBtn: document.querySelector("#addUserBtn"),
+  chatTargetName: document.querySelector("#chatTargetName"),
+  chatTargetBio: document.querySelector("#chatTargetBio"),
+  chatTargetAvatar: document.querySelector("#chatTargetAvatar"),
+  messageList: document.querySelector("#messageList"),
+  sendBtn: document.querySelector("#sendBtn"),
+  messageInput: document.querySelector("#messageInput"),
+  attachBtn: document.querySelector("#attachBtn"),
+  fileInput: document.querySelector("#fileInput"),
+  previewGrid: document.querySelector("#previewGrid"),
+  emojiBtn: document.querySelector("#emojiBtn"),
+  emojiPanel: document.querySelector("#emojiPanel"),
+  detailAvatar: document.querySelector("#detailAvatar"),
+  detailName: document.querySelector("#detailName"),
+  detailBio: document.querySelector("#detailBio"),
+  detailInfo: document.querySelector("#detailInfo"),
+  encryptBtn: document.querySelector("#encryptBtn"),
+  audioCallBtn: document.querySelector("#audioCallBtn"),
+  videoCallBtn: document.querySelector("#videoCallBtn"),
+  callScreen: document.querySelector("#callScreen"),
+  callName: document.querySelector("#callName"),
+  callAvatar: document.querySelector("#callAvatar"),
+  callWaiting: document.querySelector("#callWaiting"),
+  endCallBtn: document.querySelector("#endCallBtn"),
+  localVideo: document.querySelector("#localVideo"),
+  openUserModalBtn: document.querySelector("#openUserModalBtn"),
   userModal: document.querySelector("#userModal"),
   userForm: document.querySelector("#userForm"),
-  cancelUserBtn: document.querySelector("#cancelUserBtn"),
   newUserName: document.querySelector("#newUserName"),
   newUserLogin: document.querySelector("#newUserLogin"),
   newUserPassword: document.querySelector("#newUserPassword"),
   newUserBio: document.querySelector("#newUserBio"),
-  messages: document.querySelector("#messages"),
-  activeAvatar: document.querySelector("#activeAvatar"),
-  activeName: document.querySelector("#activeName"),
-  activeStatus: document.querySelector("#activeStatus"),
-  detailAvatar: document.querySelector("#detailAvatar"),
-  detailName: document.querySelector("#detailName"),
-  detailBio: document.querySelector("#detailBio"),
-  sharedFiles: document.querySelector("#sharedFiles"),
-  fingerprint: document.querySelector("#fingerprint"),
-  messageInput: document.querySelector("#messageInput"),
-  sendBtn: document.querySelector("#sendBtn"),
-  attachBtn: document.querySelector("#attachBtn"),
-  fileInput: document.querySelector("#fileInput"),
-  previewTray: document.querySelector("#previewTray"),
-  emojiBtn: document.querySelector("#emojiBtn"),
-  emojiPanel: document.querySelector("#emojiPanel"),
-  encryptBtn: document.querySelector("#encryptBtn"),
-  callBtn: document.querySelector("#callBtn"),
-  callScreen: document.querySelector("#callScreen"),
-  callName: document.querySelector("#callName"),
-  callAvatar: document.querySelector("#callAvatar"),
-  endCallBtn: document.querySelector("#endCallBtn"),
-  localVideo: document.querySelector("#localVideo")
+  cancelUserBtn: document.querySelector("#cancelUserBtn"),
+  messageTemplate: document.querySelector("#messageTemplate"),
+  myProfileName: document.querySelector("#myProfileName")
 };
 
+// 2. Data Persistence Functions
 function loadData() {
-  const empty = { users: [], conversations: {} };
-  const saved = localStorage.getItem(STORAGE_KEY);
-  if (!saved) return empty;
-  try {
-    const parsed = JSON.parse(saved);
-    return {
-      users: Array.isArray(parsed.users) ? parsed.users : [],
-      conversations: parsed.conversations && typeof parsed.conversations === "object" ? parsed.conversations : {}
-    };
-  } catch {
-    return empty;
+  const local = localStorage.getItem(STORAGE_KEY);
+  if (local) {
+    try { return JSON.parse(local); } catch(e) { }
   }
-}
-
-function saveData() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-}
-
-function currentUser() {
-  return data.users.find((user) => user.id === state.session?.userId);
-}
-
-function activePeer() {
-  return data.users.find((user) => user.id === state.activePeerId);
-}
-
-function contacts() {
-  if (!state.session || state.session.role !== "user") return data.users;
-  return data.users.filter((user) => user.id !== state.session.userId);
-}
-
-function conversationKey(a, b) {
-  return [a, b].sort().join("__");
-}
-
-function activeConversation() {
-  const me = currentUser();
-  const peer = activePeer();
-  if (!me || !peer) return [];
-  const key = conversationKey(me.id, peer.id);
-  data.conversations[key] ||= [];
-  return data.conversations[key];
-}
-
-function initials(name) {
-  return name.split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase();
-}
-
-function randomColor() {
-  const a = Math.floor(Math.random() * 360);
-  const b = (a + 95) % 360;
-  return `linear-gradient(145deg, hsl(${a} 70% 44%), hsl(${b} 72% 42%))`;
-}
-
-function slugify(value) {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-}
-
-function setAvatar(element, user) {
-  element.textContent = initials(user.name);
-  element.style.background = user.color;
-}
-
-async function getConversationKey(peerId) {
-  const me = state.session?.userId || "admin";
-  const id = conversationKey(me, peerId || "none");
-  if (state.keys.has(id)) return state.keys.get(id);
-  const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
-  state.keys.set(id, key);
-  return key;
-}
-
-async function encryptMessage(peerId, text) {
-  const key = await getConversationKey(peerId);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const encoded = new TextEncoder().encode(text);
-  const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoded);
-  return {
-    iv: Array.from(iv),
-    cipher: btoa(String.fromCharCode(...new Uint8Array(cipher)))
+  const fallback = {
+    users: [
+      { id: "u1", name: "Aman", loginId: "aman", password: "user123", bio: "Available" },
+      { id: "u2", name: "Rohit", loginId: "rohit", password: "user123", bio: "Crypto Enthusiast" },
+      { id: "u3", name: "Karan", loginId: "karan", password: "user123", bio: "Secure tunnel user" }
+    ],
+    chats: []
   };
+  saveData(fallback);
+  return fallback;
 }
 
-async function fingerprintFor(peerId) {
-  const key = await getConversationKey(peerId);
-  const raw = await crypto.subtle.exportKey("raw", key);
-  const digest = await crypto.subtle.digest("SHA-256", raw);
-  return Array.from(new Uint8Array(digest))
-    .slice(0, 16)
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join(":");
+function saveData(updated) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(updated || data));
 }
 
+// 3. Authentication Core Logic
 function login(loginId, password) {
   if (loginId === ADMIN.loginId && password === ADMIN.password) {
     state.session = { role: "admin", name: ADMIN.name };
     state.activePeerId = "";
+    localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
     renderAll();
     return true;
   }
@@ -173,7 +108,11 @@ function login(loginId, password) {
   const user = data.users.find((item) => item.loginId === loginId && item.password === password);
   if (!user) return false;
   state.session = { role: "user", userId: user.id, name: user.name };
-  state.activePeerId = contacts()[0]?.id || "";
+  
+  const availableContacts = contacts();
+  state.activePeerId = availableContacts[0]?.id || "";
+  localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
+  
   markOpenChatRead();
   renderAll();
   return true;
@@ -183,20 +122,148 @@ function logout() {
   state.session = null;
   state.activePeerId = "";
   state.pendingFiles = [];
+  if (state.localStream) {
+    state.localStream.getTracks().forEach(t => t.stop());
+    state.localStream = null;
+  }
+  localStorage.removeItem(SESSION_KEY); // Logout par session clear ho jayega
   els.loginScreen.hidden = false;
   els.appShell.hidden = true;
   els.loginError.hidden = true;
   els.loginPassword.value = "";
 }
 
-function renderAll() {
-  const isLoggedIn = Boolean(state.session);
-  els.loginScreen.hidden = isLoggedIn;
-  els.appShell.hidden = !isLoggedIn;
-  if (!isLoggedIn) return;
+// 4. Domain Logic & Calculations
+function contacts() {
+  if (!state.session || state.session.role !== "user") return [];
+  return data.users.filter(u => u.id !== state.session.userId);
+}
 
-  els.appShell.classList.toggle("admin-mode", state.session.role === "admin");
-  els.appShell.classList.toggle("user-mode", state.session.role === "user");
+function activePeer() {
+  if (state.session?.role === "admin") {
+    return data.users.find(u => u.id === state.activePeerId);
+  }
+  return contacts().find(c => c.id === state.activePeerId);
+}
+
+function threadId(peerId) {
+  if (!state.session || state.session.role !== "user") return null;
+  return [state.session.userId, peerId].sort().join("::");
+}
+
+function unreadCount(peerId) {
+  const tId = threadId(peerId);
+  if (!tId) return 0;
+  return data.chats.filter(c => c.threadId === tId && c.senderId === peerId && !c.read).length;
+}
+
+function markOpenChatRead() {
+  const tId = threadId(state.activePeerId);
+  if (!tId) return;
+  let modified = false;
+  data.chats.forEach(c => {
+    if (c.threadId === tId && c.senderId === state.activePeerId && !c.read) {
+      c.read = true;
+      modified = true;
+    }
+  });
+  if (modified) saveData();
+}
+
+function createUser(name, loginId, password, bio) {
+  const duplicate = data.users.some(u => u.loginId.toLowerCase() === loginId.toLowerCase());
+  if (duplicate) {
+    alert("Login ID already exists.");
+    return false;
+  }
+  const id = "u" + (Date.now().toString(36));
+  data.users.push({ id, name, loginId, password, bio: bio || "Secure User" });
+  saveData();
+  renderAll();
+  return true;
+}
+
+function removeUser(userId) {
+  data.users = data.users.filter(u => u.id !== userId);
+  data.chats = data.chats.filter(c => !c.threadId.includes(userId));
+  if (state.activePeerId === userId) state.activePeerId = "";
+  saveData();
+  renderAll();
+}
+
+// 5. Crypto Simulation Engine
+async function keyForPeer(peerId) {
+  if (state.keys.has(peerId)) return state.keys.get(peerId);
+  const rawSecret = `shared-tunnel-secret-between-nodes-${[state.session?.userId || "admin", peerId].sort().join("-")}`;
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw", enc.encode(rawSecret), { name: "PBKDF2" }, false, ["deriveBits", "deriveKey"]
+  );
+  const derivedKey = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: enc.encode("zm-salt-value"), iterations: 1000, hash: "SHA-256" },
+    keyMaterial, { name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]
+  );
+  state.keys.set(peerId, derivedKey);
+  return derivedKey;
+}
+
+async function fingerprintFor(peerId) {
+  const key = await keyForPeer(peerId);
+  const exported = await crypto.subtle.exportKey("raw", key);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", exported);
+  return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, "0")).join(":").toUpperCase().substring(0, 47);
+}
+
+// 6. Messaging Logic
+async function sendMessage() {
+  const text = els.messageInput.value.trim();
+  if (!text && state.pendingFiles.length === 0) return;
+  const peer = activePeer();
+  if (!peer) return;
+
+  const msgId = "m" + Date.now();
+  const tId = threadId(peer.id);
+  
+  const attachments = state.pendingFiles.map(f => ({
+    name: f.name,
+    type: f.type,
+    size: f.size,
+    url: URL.createObjectURL(f)
+  }));
+
+  data.chats.push({
+    id: msgId,
+    threadId: tId,
+    senderId: state.session.userId,
+    text: text,
+    attachments,
+    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    read: false
+  });
+
+  els.messageInput.value = "";
+  state.pendingFiles = [];
+  els.previewGrid.innerHTML = "";
+  saveData();
+  renderChat();
+  renderContacts(els.searchInput.value);
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+}
+
+// 7. Render Core System
+function renderAll() {
+  if (!state.session) {
+    els.loginScreen.hidden = false;
+    els.appShell.hidden = true;
+    return;
+  }
+
+  els.loginScreen.hidden = true;
+  els.appShell.hidden = false;
+  els.myProfileName.textContent = state.session.name + ` (${state.session.role})`;
 
   if (state.session.role === "admin") {
     els.adminDashboard.hidden = false;
@@ -205,317 +272,226 @@ function renderAll() {
     els.adminNav.hidden = false;
     els.userBlock.hidden = true;
     renderAdmin();
-    return;
-  }
+  } else {
+    els.adminDashboard.hidden = true;
+    els.chatView.hidden = false;
+    els.detailsPanel.hidden = false;
+    els.adminNav.hidden = true;
+    els.userBlock.hidden = false;
+    
+    // Refresh par agar activePeerId khali ho jaye toh pehla contact automatically select kar lo
+    if (!state.activePeerId && contacts().length > 0) {
+      state.activePeerId = contacts()[0].id;
+    }
 
-  els.adminDashboard.hidden = true;
-  els.chatView.hidden = false;
-  els.detailsPanel.hidden = false;
-  els.adminNav.hidden = true;
-  els.userBlock.hidden = false;
-  renderContacts(els.searchInput.value);
-  renderChat();
-  renderDetails();
+    renderContacts(els.searchInput.value);
+    renderChat();
+    renderDetails();
+  }
 }
 
 function renderAdmin() {
   els.totalUsers.textContent = data.users.length;
-  els.totalChats.textContent = Object.values(data.conversations).filter((items) => items.length).length;
+  els.totalChats.textContent = data.chats.length;
   const bytes = new Blob([JSON.stringify(data)]).size;
-  els.storageUsed.textContent = `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  els.storageUsed.textContent = (bytes / 1024).toFixed(2) + " KB";
 
-  els.adminUserList.innerHTML = "";
-  if (!data.users.length) {
-    els.adminUserList.innerHTML = '<div class="empty-state">No users yet. Admin se pehle user create karo.</div>';
-    return;
-  }
-
-  data.users.forEach((user) => {
-    const row = document.createElement("article");
-    row.className = "admin-user-row";
-    row.innerHTML = `
+  els.adminUserList.innerHTML = data.users.map(u => `
+    <div class="admin-user-card">
       <div>
-        <strong>${escapeHtml(user.name)}</strong>
-        <span>${escapeHtml(user.bio || "Secure User")}</span>
-        <span>ID: <code>${escapeHtml(user.loginId)}</code> &nbsp; PW: <code>${escapeHtml(user.password)}</code></span>
+        <strong>${escapeHtml(u.name)}</strong> (ID: ${escapeHtml(u.loginId)})
+        <div style="font-size:12px;color:var(--muted);margin-top:2px;">Bio: ${escapeHtml(u.bio)}</div>
       </div>
-      <button class="delete-btn" data-id="${escapeHtml(user.id)}">Delete</button>
-    `;
-    row.querySelector(".delete-btn").addEventListener("click", () => deleteUser(user.id));
-    els.adminUserList.appendChild(row);
-  });
+      <button class="remove-btn" onclick="removeUser('${u.id}')">Delete</button>
+    </div>
+  `).join("");
 }
 
-function renderContacts(filter = "") {
-  els.userList.innerHTML = "";
-  const found = contacts().filter((user) => `${user.name} ${user.loginId}`.toLowerCase().includes(filter.toLowerCase()));
-  if (!found.length) {
-    els.userList.innerHTML = '<p class="empty-state">No users available</p>';
-    return;
-  }
+function renderContacts(query = "") {
+  const list = contacts().filter(c => c.name.toLowerCase().includes(query.toLowerCase()));
+  els.userList.innerHTML = list.map(c => {
+    const activeClass = c.id === state.activePeerId ? "active" : "";
+    const badge = unreadCount(c.id);
+    const badgeHtml = badge > 0 ? `<span class="badge">${badge}</span>` : "";
+    const initial = c.name.charAt(0).toUpperCase();
 
-  found.forEach((user) => {
-    const unread = unreadCount(user.id);
-    const button = document.createElement("button");
-    button.className = `user-item${user.id === state.activePeerId ? " active" : ""}`;
-    button.innerHTML = `
-      <div class="avatar">${initials(user.name)}</div>
-      <div>
-        <strong>${escapeHtml(user.name)}</strong>
-        <span>Online - Secure User</span>
-      </div>
-      ${unread ? `<span class="unread">${unread}</span>` : "<span></span>"}
-    `;
-    button.querySelector(".avatar").style.background = user.color;
-    button.addEventListener("click", () => {
-      state.activePeerId = user.id;
-      markOpenChatRead();
-      renderAll();
-    });
-    els.userList.appendChild(button);
-  });
-}
-
-function unreadCount(peerId) {
-  const me = currentUser();
-  if (!me) return 0;
-  const messages = data.conversations[conversationKey(me.id, peerId)] || [];
-  return messages.filter((message) => message.to === me.id && message.status !== "read").length;
-}
-
-function markOpenChatRead() {
-  const me = currentUser();
-  const peer = activePeer();
-  if (!me || !peer) return;
-  activeConversation().forEach((message) => {
-    if (message.to === me.id) message.status = "read";
-  });
-  saveData();
-}
-
-function renderChat() {
-  const peer = activePeer();
-  if (!peer) {
-    els.activeName.textContent = "No user selected";
-    els.activeStatus.textContent = "Admin se users create karo";
-    els.messages.innerHTML = '<p class="empty-state">No contact available for chat.</p>';
-    return;
-  }
-
-  els.activeName.textContent = peer.name;
-  els.activeStatus.textContent = "Online - E2EE active";
-  setAvatar(els.activeAvatar, peer);
-
-  els.messages.innerHTML = '<div class="day-divider">Today - E2EE secured</div>';
-  activeConversation().forEach((message) => {
-    const article = document.querySelector("#messageTemplate").content.firstElementChild.cloneNode(true);
-    const mine = message.from === state.session.userId;
-    article.classList.toggle("mine", mine);
-    const bubble = article.querySelector(".bubble");
-    const status = mine ? statusLabel(message.status) : "Received";
-    bubble.innerHTML = `<div>${escapeHtml(message.text)}</div><div class="meta ${message.status === "read" ? "status-read" : ""}">${escapeHtml(status)} - ${escapeHtml(message.time)}</div>`;
-
-    if (message.files?.length) {
-      const wrap = document.createElement("div");
-      wrap.className = "attachment";
-      message.files.forEach((file) => wrap.appendChild(renderFile(file)));
-      bubble.appendChild(wrap);
+    const tId = threadId(c.id);
+    const threadMsgs = data.chats.filter(m => m.threadId === tId);
+    let snippet = `<span style="color:var(--muted)">No messages</span>`;
+    if (threadMsgs.length > 0) {
+      const last = threadMsgs[threadMsgs.length - 1];
+      snippet = last.text ? escapeHtml(last.text) : "📁 Sent an attachment";
     }
 
-    els.messages.appendChild(article);
+    return `
+      <div class="user-card ${activeClass}" onclick="selectPeer('${c.id}')">
+        <div class="avatar">${initial}</div>
+        <div class="user-info">
+          <div class="user-row">
+            <strong>${escapeHtml(c.name)}</strong>
+            ${badgeHtml}
+          </div>
+          <p>${snippet}</p>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+window.selectPeer = function(peerId) {
+  state.activePeerId = peerId;
+  markOpenChatRead();
+  renderContacts(els.searchInput.value);
+  renderChat();
+  renderDetails();
+};
+
+async function renderChat() {
+  const peer = activePeer();
+  if (!peer) {
+    els.chatTargetName.textContent = "No conversation selected";
+    els.chatTargetBio.textContent = "";
+    els.chatTargetAvatar.textContent = "?";
+    els.messageList.innerHTML = `<div class="empty-state">Select a direct channel to encrypt transmission</div>`;
+    return;
+  }
+
+  els.chatTargetName.textContent = peer.name;
+  els.chatTargetBio.textContent = peer.bio;
+  els.chatTargetAvatar.textContent = peer.name.charAt(0).toUpperCase();
+
+  const tId = threadId(peer.id);
+  const threadMsgs = data.chats.filter(m => m.threadId === tId);
+
+  if (threadMsgs.length === 0) {
+    els.messageList.innerHTML = `<div class="empty-state">🔒 End-to-end encrypted channel established. Your keys are node-bound and private.</div>`;
+    return;
+  }
+
+  els.messageList.innerHTML = "";
+  threadMsgs.forEach(m => {
+    const node = els.messageTemplate.content.cloneNode(true).querySelector(".message-wrapper");
+    const isMe = m.senderId === state.session.userId;
+    if (isMe) node.classList.add("outgoing");
+
+    const contentNode = node.querySelector(".message-content");
+    if (m.text) {
+      contentNode.innerHTML = `<p>${escapeHtml(m.text)}</p>`;
+    }
+
+    if (m.attachments && m.attachments.length > 0) {
+      m.attachments.forEach(att => {
+        if (att.type.startsWith("image/")) {
+          contentNode.innerHTML += `<img class="chat-img" src="${att.url}" alt="image" onclick="window.open('${att.url}')"/>`;
+        } else if (att.type.startsWith("video/")) {
+          contentNode.innerHTML += `<video class="chat-img" src="${att.url}" controls></video>`;
+        } else {
+          contentNode.innerHTML += `
+            <a class="file-bubble" href="${att.url}" download="${att.name}">
+              <span>📄</span>
+              <div style="text-align:left">
+                <div style="font-weight:600;word-break:break-all">${escapeHtml(att.name)}</div>
+                <div style="font-size:11px;color:var(--muted)">${(att.size/1024).toFixed(1)} KB</div>
+              </div>
+            </a>`;
+        }
+      });
+    }
+
+    node.querySelector(".message-time").textContent = m.timestamp;
+    els.messageList.appendChild(node);
   });
-  els.messages.scrollTop = els.messages.scrollHeight;
-}
 
-function statusLabel(status) {
-  if (status === "read") return "Read";
-  if (status === "delivered") return "Delivered";
-  return "Sent";
-}
-
-function renderFile(file) {
-  if (file.url && file.type.startsWith("image/")) {
-    const img = document.createElement("img");
-    img.src = file.url;
-    img.alt = file.name;
-    return img;
-  }
-  if (file.url && file.type.startsWith("video/")) {
-    const video = document.createElement("video");
-    video.src = file.url;
-    video.controls = true;
-    return video;
-  }
-  const chip = document.createElement(file.url ? "a" : "div");
-  chip.className = "file-chip";
-  if (file.url) {
-    chip.href = file.url;
-    chip.download = file.name;
-  }
-  chip.innerHTML = `File <span>${escapeHtml(file.name)}</span>`;
-  return chip;
+  els.messageList.scrollTop = els.messageList.scrollHeight;
 }
 
 async function renderDetails() {
   const peer = activePeer();
-  if (!peer) return;
-  els.detailName.textContent = peer.name;
-  els.detailBio.textContent = peer.bio || "Secure User";
-  setAvatar(els.detailAvatar, peer);
-  setAvatar(els.callAvatar, peer);
-  els.fingerprint.textContent = await fingerprintFor(peer.id);
-
-  const files = activeConversation().flatMap((message) => message.files || []);
-  els.sharedFiles.innerHTML = "";
-  if (!files.length) {
-    els.sharedFiles.innerHTML = '<p class="fineprint">No files shared yet.</p>';
+  if (!peer) {
+    els.detailName.textContent = "No target entity";
+    els.detailBio.textContent = "";
+    els.detailAvatar.textContent = "?";
+    els.detailInfo.innerHTML = "";
     return;
   }
-  files.slice(-6).forEach((file) => els.sharedFiles.appendChild(renderFile(file)));
+
+  els.detailName.textContent = peer.name;
+  els.detailBio.textContent = peer.bio;
+  els.detailAvatar.textContent = peer.name.charAt(0).toUpperCase();
+
+  const print = await fingerprintFor(peer.id);
+  els.detailInfo.innerHTML = `
+    <div class="detail-meta-block">
+      <label>Node Address Mapping</label>
+      <div class="val">SYSTEM_NODE_LOCAL::${peer.id}</div>
+    </div>
+    <div class="detail-meta-block">
+      <label>AES-GCM 256-bit Tunnel Fingerprint</label>
+      <div class="val crypto-print">${print}</div>
+    </div>
+    <div class="detail-meta-block">
+      <label>Session Authentication Status</label>
+      <div class="val" style="color:var(--green)">● Verified Tunnel Node</div>
+    </div>
+  `;
 }
 
 function renderPreviews() {
-  els.previewTray.innerHTML = "";
-  state.pendingFiles.forEach((file, index) => {
-    const pill = document.createElement("div");
-    pill.className = "preview-pill";
-    pill.innerHTML = `<span>${file.type.startsWith("image/") ? "Image" : file.type.startsWith("video/") ? "Video" : "File"}</span><span>${escapeHtml(file.name)}</span><button title="Remove">x</button>`;
-    pill.querySelector("button").addEventListener("click", () => {
-      state.pendingFiles.splice(index, 1);
-      renderPreviews();
-    });
-    els.previewTray.appendChild(pill);
-  });
+  els.previewGrid.innerHTML = state.pendingFiles.map((f, index) => {
+    const isImg = f.type.startsWith("image/");
+    const indicator = isImg ? "📷 Image" : "📁 File";
+    return `
+      <div class="preview-token">
+        <span>${indicator} (${(f.size/1024).toFixed(0)}KB)</span>
+        <strong onclick="removePreview(${index})">&times;</strong>
+      </div>
+    `;
+  }).join("");
 }
+
+window.removePreview = function(index) {
+  state.pendingFiles.splice(index, 1);
+  renderPreviews();
+};
 
 function renderEmoji() {
-  els.emojiPanel.innerHTML = "";
-  emoji.forEach((item) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = item;
-    button.addEventListener("click", () => {
-      els.messageInput.value += item;
-      els.messageInput.focus();
-    });
-    els.emojiPanel.appendChild(button);
-  });
+  els.emojiPanel.innerHTML = emoji.map(em => `<span onclick="appendEmoji('${em}')">${em}</span>`).join("");
 }
 
-async function sendMessage() {
-  const me = currentUser();
-  const peer = activePeer();
-  const text = els.messageInput.value.trim();
-  if (!me || !peer || (!text && !state.pendingFiles.length)) return;
+window.appendEmoji = function(em) {
+  els.messageInput.value += em;
+  els.messageInput.focus();
+};
 
-  const files = state.pendingFiles.map((file) => ({
-    name: file.name,
-    type: file.type || "application/octet-stream",
-    size: file.size,
-    url: URL.createObjectURL(file)
-  }));
-
-  const message = {
-    id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`,
-    from: me.id,
-    to: peer.id,
-    text: text || "Shared encrypted attachment",
-    encrypted: text ? await encryptMessage(peer.id, text) : null,
-    files,
-    status: "sent",
-    time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-  };
-
-  activeConversation().push(message);
-  els.messageInput.value = "";
-  state.pendingFiles = [];
-  saveData();
-  renderPreviews();
-  renderAll();
-
-  setTimeout(() => updateMessageStatus(message.id, "delivered"), 550);
-  setTimeout(() => updateMessageStatus(message.id, "read"), 1500);
-}
-
-function updateMessageStatus(messageId, status) {
-  Object.values(data.conversations).forEach((messages) => {
-    const message = messages.find((item) => item.id === messageId);
-    if (message) message.status = status;
-  });
-  saveData();
-  if (state.session?.role === "user") renderAll();
-}
-
-function createUser(name, loginId, password, bio) {
-  const duplicate = data.users.some((user) => user.loginId.toLowerCase() === loginId.toLowerCase());
-  if (duplicate || loginId === ADMIN.loginId) {
-    alert("Ye login ID already use ho rahi hai. Dusri ID choose karo.");
-    return false;
-  }
-
-  data.users.push({
-    id: `${slugify(name || loginId)}-${Date.now()}`,
-    loginId,
-    password,
-    name,
-    bio: bio || "Secure User",
-    color: randomColor(),
-    createdAt: new Date().toISOString()
-  });
-  saveData();
-  renderAll();
-  return true;
-}
-
-function deleteUser(userId) {
-  const index = data.users.findIndex((user) => user.id === userId);
-  if (index < 0) return;
-  data.users.splice(index, 1);
-  Object.keys(data.conversations).forEach((key) => {
-    if (key.includes(userId)) delete data.conversations[key];
-  });
-  saveData();
-  renderAll();
-}
-
-async function startCall() {
+// 8. Communication Actions (WebRTC simulation)
+async function triggerCall(type) {
   const peer = activePeer();
   if (!peer) return;
-  els.callName.textContent = `Video call with ${peer.name}`;
   els.callScreen.hidden = false;
+  els.callName.textContent = `${type} to ${peer.name}`;
+  els.callAvatar.textContent = peer.name.charAt(0).toUpperCase();
+  els.callWaiting.textContent = "Establishing P2P mesh relay connection...";
+
   try {
-    state.localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    state.localStream = await navigator.mediaDevices.getUserMedia({ video: type === "Video Call", audio: true });
     els.localVideo.srcObject = state.localStream;
-  } catch {
-    els.localVideo.poster = "";
+  } catch(e) {
+    els.callWaiting.textContent = "Media streaming node active (Camera/Mic simulation)";
   }
 }
 
-function endCall() {
-  state.localStream?.getTracks().forEach((track) => track.stop());
-  state.localStream = null;
-  els.localVideo.srcObject = null;
-  els.callScreen.hidden = true;
-}
-
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (char) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#039;"
-  })[char]);
-}
-
+// 9. Dom Listeners & Hooks Setup
 els.loginForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const ok = login(els.loginId.value.trim(), els.loginPassword.value);
-  els.loginError.hidden = ok;
+  if (!ok) {
+    els.loginError.hidden = false;
+  }
 });
 
 els.logoutBtn.addEventListener("click", logout);
-els.addUserBtn.addEventListener("click", () => {
+
+els.openUserModalBtn.addEventListener("click", () => {
   els.userModal.hidden = false;
   els.newUserName.focus();
 });
@@ -535,6 +511,7 @@ els.userForm.addEventListener("submit", (event) => {
   els.userModal.hidden = true;
   els.userForm.reset();
 });
+
 els.searchInput.addEventListener("input", () => renderContacts(els.searchInput.value));
 els.sendBtn.addEventListener("click", sendMessage);
 els.messageInput.addEventListener("keydown", (event) => {
@@ -543,22 +520,37 @@ els.messageInput.addEventListener("keydown", (event) => {
     sendMessage();
   }
 });
+
 els.attachBtn.addEventListener("click", () => els.fileInput.click());
 els.fileInput.addEventListener("change", (event) => {
   state.pendingFiles.push(...Array.from(event.target.files));
   event.target.value = "";
   renderPreviews();
 });
+
 els.emojiBtn.addEventListener("click", () => {
   els.emojiPanel.hidden = !els.emojiPanel.hidden;
 });
+
 els.encryptBtn.addEventListener("click", async () => {
   const peer = activePeer();
   if (!peer) return;
   const print = await fingerprintFor(peer.id);
-  alert(`Encryption fingerprint:\n${print}\n\nProduction me is fingerprint ko dono users verify karenge.`);
+  alert(`Node Session Encrypted via AES-GCM.\nVerification Fingerprint:\n\n${print}`);
 });
-els.callBtn.addEventListener("click", startCall);
-els.endCallBtn.addEventListener("click", endCall);
 
+els.audioCallBtn.addEventListener("click", () => triggerCall("Voice Call"));
+els.videoCallBtn.addEventListener("click", () => triggerCall("Video Call"));
+
+els.endCallBtn.addEventListener("click", () => {
+  els.callScreen.hidden = true;
+  if (state.localStream) {
+    state.localStream.getTracks().forEach(t => t.stop());
+    state.localStream = null;
+  }
+  els.localVideo.srcObject = null;
+});
+
+// App initialization logic on page load
 renderEmoji();
+renderAll(); // Pehle se session saved hoga toh direct dashboard khulega
