@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZM Project - Secure Chat</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <section class="login-screen" id="loginScreen">
+    <form class="login-card" id="loginForm">
+      <div class="login-lock">ZM</div>
+      <h1>ZM Project</h1>
+      <p>Secure Communication Portal</p>
+      <label>
+        Login ID
+        <input id="loginId" type="text" autocomplete="username" value="admin" required />
+      </label>
+      <label>
+        Password
+        <input id="loginPassword" type="password" autocomplete="current-password" value="admin123" required />
+      </label>
+      <p class="login-error" id="loginError" hidden>Wrong login ID or password.</p>
+      <button class="primary-btn" type="submit">Login</button>
+      <span class="login-hint">Admin: admin / admin123</span>
+    </form>
+  </section>
+
+  <div class="app-shell" id="appShell" hidden>
+    <aside class="sidebar">
+      <header class="brand">
+        <div class="brand-logo">ZM</div>
+        <p>Secure - Private - Encrypted</p>
+      </header>
+
+      <nav class="nav-list" id="adminNav">
+        <button class="nav-btn active" data-view="dashboard">Dashboard</button>
+        <button class="nav-btn" data-view="users">Users</button>
+        <button class="nav-btn" data-view="files">Files</button>
+      </nav>
+
+      <div class="user-block" id="userBlock" hidden>
+        <div class="search-box">
+          <span>Search</span>
+          <input id="searchInput" type="search" placeholder="Search users" />
+        </div>
+        <div class="section-title">
+          <span>Users</span>
+        </div>
+        <div class="user-list" id="userList"></div>
+      </div>
+
+      <button class="logout-link" id="logoutBtn">Logout</button>
+    </aside>
+
+    <main class="main-panel">
+      <section class="admin-dashboard" id="adminDashboard">
+        <header class="welcome-card">
+          <div>
+            <h2>Welcome Admin</h2>
+            <p>ZM Secure Communication System</p>
+          </div>
+          <div class="shield-badge">Shield</div>
+        </header>
+
+        <div class="stats-grid">
+          <article class="stat-card">
+            <span>Total Users</span>
+            <strong id="totalUsers">0</strong>
+          </article>
+          <article class="stat-card">
+            <span>Private Chats</span>
+            <strong id="totalChats">0</strong>
+          </article>
+          <article class="stat-card">
+            <span>Storage Used</span>
+            <strong id="storageUsed">0 MB</strong>
+          </article>
+        </div>
+
+        <section class="management-card">
+          <div class="management-head">
+            <h3>User Management</h3>
+            <button class="gold-btn" id="addUserBtn">+ Add User</button>
+          </div>
+          <div class="admin-user-list" id="adminUserList"></div>
+        </section>
+      </section>
+
+      <section class="chat-view" id="chatView" hidden>
+        <header class="chat-header">
+          <div class="active-user">
+            <div class="avatar large" id="activeAvatar">U</div>
+            <div>
+              <h2 id="activeName">Select user</h2>
+              <p><span class="online-dot"></span><span id="activeStatus">Online - E2EE active</span></p>
+            </div>
+          </div>
+          <div class="header-actions">
+            <button class="tool-btn" id="encryptBtn" title="Encryption fingerprint">Lock</button>
+            <button class="tool-btn" id="callBtn" title="Start video call">Call</button>
+          </div>
+        </header>
+
+        <section class="messages" id="messages" aria-live="polite"></section>
+
+        <footer class="composer">
+          <div class="preview-tray" id="previewTray"></div>
+          <div class="composer-row">
+            <input id="fileInput" type="file" multiple accept="image/*,video/*,.pdf,.doc,.docx,.zip" hidden />
+            <button class="tool-btn" id="attachBtn" title="Attach file">File</button>
+            <button class="tool-btn" id="emojiBtn" title="Emoji">Emoji</button>
+            <textarea id="messageInput" rows="1" placeholder="Type Message..."></textarea>
+            <button class="send-btn" id="sendBtn">Send</button>
+          </div>
+          <div class="emoji-panel" id="emojiPanel" hidden></div>
+        </footer>
+      </section>
+    </main>
+
+    <aside class="details-panel" id="detailsPanel" hidden>
+      <section class="profile-card">
+        <div class="avatar jumbo" id="detailAvatar">U</div>
+        <h3 id="detailName">User</h3>
+        <p id="detailBio">Secure User</p>
+      </section>
+
+      <section class="info-block">
+        <h4>Shared Files</h4>
+        <div id="sharedFiles" class="shared-files"></div>
+      </section>
+
+      <section class="info-block">
+        <h4>Encryption</h4>
+        <div class="fingerprint" id="fingerprint"></div>
+        <p class="fineprint">Demo E2EE uses browser crypto. Real production needs backend auth, WebRTC signaling, and audited key exchange.</p>
+      </section>
+    </aside>
+  </div>
+
+  <div class="modal" id="userModal" hidden>
+    <form class="modal-card" id="userForm">
+      <h3>Create User</h3>
+      <label>
+        Name
+        <input id="newUserName" type="text" placeholder="Example: A" required />
+      </label>
+      <label>
+        Login ID
+        <input id="newUserLogin" type="text" placeholder="example: a" required />
+      </label>
+      <label>
+        Password
+        <input id="newUserPassword" type="password" placeholder="Minimum 4 characters" minlength="4" required />
+      </label>
+      <label>
+        Bio
+        <input id="newUserBio" type="text" placeholder="Secure User" />
+      </label>
+      <div class="modal-actions">
+        <button type="button" id="cancelUserBtn">Cancel</button>
+        <button type="submit">Create</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="call-screen" id="callScreen" hidden>
+    <div class="call-topbar">
+      <div>
+        <strong id="callName">Video call</strong>
+        <span>Secure WebRTC room ready</span>
+      </div>
+      <button id="endCallBtn">End</button>
+    </div>
+    <div class="video-stage">
+      <div class="remote-video">
+        <div class="avatar jumbo" id="callAvatar">U</div>
+        <p id="callWaiting">Waiting for user to join...</p>
+      </div>
+      <video id="localVideo" autoplay muted playsinline></video>
+    </div>
+    <div class="call-controls">
+      <button>Mic</button>
+      <button>Cam</button>
+      <button>Share</button>
+    </div>
+  </div>
+
+  <template id="messageTemplate">
+    <article class="message">
+      <div class="bubble"></div>
+    </article>
+  </template>
+
+  <script src="app.js"></script>
+</body>
+</html>
